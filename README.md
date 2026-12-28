@@ -41,3 +41,7 @@ SK open API에서 받은 앱키를 휴대폰 앱에 입력해야 합니다. 앱�
 - `todo-glass` (안경): 목록 보기. 밀어서 고르고 탭하면 완료
 
 Microsoft To Do 연결: Microsoft Entra에 앱을 등록해 받은 앱 ID를 휴대폰 앱에 넣고, 기기 코드로 로그인합니다. 권한은 Tasks.ReadWrite. 앱 ID와 로그인 정보는 저장소에 올리지 마세요.
+
+# 환율
+
+`rate` (안경에만 설치): 달러·유로를 15초마다 갱신. 실시간 값은 Coinbase 공개 환율, 한 달 흐름은 유럽중앙은행 고시(Frankfurter). 은행 고시 환율과 조금 다를 수 있습니다.

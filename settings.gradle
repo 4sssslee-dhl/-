@@ -3,3 +3,4 @@ dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = 'yemae'
 include ':app', ':nav-phone', ':nav-glass'
 include ':todo-phone', ':todo-glass'
+include ':rate'
