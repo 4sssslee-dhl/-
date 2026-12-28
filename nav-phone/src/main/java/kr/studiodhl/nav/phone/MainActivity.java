@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
         super.onCreate(b);
         LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(Color.WHITE);
         root.setOnApplyWindowInsetsListener((v, i) -> { int k = Math.max(i.getSystemWindowInsetBottom(), dp(12)); v.setPadding(dp(18), i.getSystemWindowInsetTop() + dp(10), dp(18), k); return i; });
-        root.addView(label("안경 길안내 (도보)", 24, true));
+        root.addView(label("안경 길안내", 24, true));
         SharedPreferences sp = getSharedPreferences("set", 0); NavService.key = sp.getString("key", "");
 
         keyBox = new LinearLayout(this); keyBox.setOrientation(LinearLayout.VERTICAL);
@@ -39,12 +39,22 @@ public final class MainActivity extends Activity {
         root.addView(keyBox);
 
         mainBox = new LinearLayout(this); mainBox.setOrientation(LinearLayout.VERTICAL);
+        NavService.mode = Mode.of(sp.getString("mode", "WALK"));
+        RadioGroup modes = new RadioGroup(this); modes.setOrientation(LinearLayout.HORIZONTAL);
+        for (Mode m : Mode.values()) {
+            RadioButton r = new RadioButton(this); r.setId(100 + m.ordinal()); r.setText(m.label); r.setTextSize(18); r.setTextColor(0xFF111111); r.setMinHeight(dp(48));
+            modes.addView(r, new RadioGroup.LayoutParams(0, -2, 1));
+        }
+        modes.check(100 + NavService.mode.ordinal());
+        modes.setOnCheckedChangeListener((g, id) -> { NavService.mode = Mode.values()[id - 100]; sp.edit().putString("mode", NavService.mode.name()).apply(); if (NavService.running) startService(new Intent(this, NavService.class)); });
+        mainBox.addView(modes);
         LinearLayout row = new LinearLayout(this);
         word = new EditText(this); word.setHint("목적지 (예: 홍대입구역)"); word.setSingleLine(); word.setImeOptions(EditorInfo.IME_ACTION_SEARCH); word.setOnEditorActionListener((v, a, e) -> { search(); return true; });
         row.addView(word, new LinearLayout.LayoutParams(0, -2, 1)); row.addView(button("검색", v -> search())); mainBox.addView(row);
         link = label("", 15, false); mainBox.addView(link); info = label("", 19, true); mainBox.addView(info);
         stop = button("안내 끝내기", v -> { stopService(new Intent(this, NavService.class)); h.postDelayed(this::show, 200); }); mainBox.addView(stop);
         list = new ListView(this); list.setOnItemClickListener((p, v, i, id) -> go(found.get(i))); mainBox.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+        mainBox.addView(label("약도·자전거길 © OpenStreetMap 기여자 · 경로 TMAP", 12, false));
         mainBox.addView(button("앱키 바꾸기", v -> screen(true)));
         root.addView(mainBox, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root); screen(NavService.key.isEmpty());
@@ -57,7 +67,7 @@ public final class MainActivity extends Activity {
         boolean on = NavService.running; stop.setVisibility(on ? View.VISIBLE : View.GONE);
         link.setText(!on ? "목적지를 고르면 안내가 시작됩니다" : NavService.linked ? "안경 연결됨" : "안경에서 '길안내' 앱을 열어주세요");
         Hud d = NavService.hud;
-        info.setText(!on ? "" : d.state.equals("WAIT") ? d.msg : d.state.equals("DONE") ? "도착했습니다" : Hud.m(d.dist) + " " + Turn.name(d.turn) + "\n" + d.dest + "까지 " + Hud.m(d.remain));
+        info.setText(!on ? "" : d.state.equals("WAIT") ? d.msg : d.state.equals("DONE") ? "도착했습니다" : Hud.m(d.dist) + " " + Turn.name(d.turn) + "\n" + d.dest + "까지 " + Hud.m(d.remain) + " · " + Hud.min(d.secs));
     }
     private void search() {
         String w = word.getText().toString().trim(); if (w.isEmpty()) return;

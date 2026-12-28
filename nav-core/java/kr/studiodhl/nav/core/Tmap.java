@@ -1,10 +1,9 @@
 package kr.studiodhl.nav.core;
 import java.io.*;
 import java.net.*;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** TMAP Open API: 장소 검색과 보행자 경로. */
+/** TMAP Open API: 장소 검색과 경로. */
 public final class Tmap {
     private static final String BASE = "https://apis.openapi.sk.com/tmap/";
     public static final class Place {
@@ -30,28 +29,28 @@ public final class Tmap {
         }
         return out;
     }
-    public static Route walk(String key, double lat, double lon, Place to) throws IOException {
-        String b = "{\"startX\":" + lon + ",\"startY\":" + lat + ",\"endX\":" + to.lon + ",\"endY\":" + to.lat
-                + ",\"startName\":\"" + URLEncoder.encode("출발", "UTF-8") + "\",\"endName\":\"" + URLEncoder.encode("도착", "UTF-8")
-                + "\",\"reqCoordType\":\"WGS84GEO\",\"resCoordType\":\"WGS84GEO\",\"searchOption\":\"0\",\"sort\":\"index\"}";
-        Route r = Route.parse(call(key, BASE + "routes/pedestrian?version=1", b));
-        if (r.pts.size() < 2) throw new IOException("걸어갈 수 있는 경로가 없습니다");
+    /** 걷기·자동차는 티맵, 자전거는 자전거 길찾기(OSRM). 티맵에는 자전거 경로가 없다. */
+    public static Route route(Mode m, String key, double lat, double lon, Place to) throws IOException {
+        Route r = null;
+        if (m == Mode.BIKE) {
+            try { r = Bike.route(lat, lon, to); } catch (IOException | IllegalArgumentException ignored) { }
+            if (r == null || r.pts.size() < 2) { r = tmap("routes/pedestrian", 30, key, lat, lon, to); r.seconds = r.length() / 4.2; r.note = "자전거길 대신 보행로로 안내"; }
+        } else r = tmap(m == Mode.CAR ? "routes" : "routes/pedestrian", 0, key, lat, lon, to);
+        if (r.pts.size() < 2) throw new IOException("갈 수 있는 경로가 없습니다");
         return r;
     }
+    private static Route tmap(String path, int option, String key, double lat, double lon, Place to) throws IOException {
+        String b = "{\"startX\":" + lon + ",\"startY\":" + lat + ",\"endX\":" + to.lon + ",\"endY\":" + to.lat
+                + ",\"startName\":\"" + URLEncoder.encode("출발", "UTF-8") + "\",\"endName\":\"" + URLEncoder.encode("도착", "UTF-8")
+                + "\",\"reqCoordType\":\"WGS84GEO\",\"resCoordType\":\"WGS84GEO\",\"searchOption\":\"" + option + "\",\"sort\":\"index\"}";
+        return Route.parse(call(key, BASE + path + "?version=1", b));
+    }
     private static String call(String key, String url, String body) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(10000); c.setReadTimeout(15000);
-        c.setRequestProperty("Accept", "application/json"); c.setRequestProperty("appKey", key);
-        try {
-            if (body != null) { c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json"); try (OutputStream o = c.getOutputStream()) { o.write(body.getBytes(StandardCharsets.UTF_8)); } }
-            int code = c.getResponseCode();
-            if (code == 204) return "";
-            if (code == 401 || code == 403) throw new IOException("티맵 앱키가 맞지 않거나 TMAP 상품을 신청하지 않았습니다 (" + code + ")");
-            if (code == 429) throw new IOException("오늘 무료 사용량을 다 썼습니다");
-            if (code != 200) throw new IOException("티맵 응답 오류 " + code);
-            ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192];
-            try (InputStream in = c.getInputStream()) { for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n); }
-            return new String(o.toByteArray(), StandardCharsets.UTF_8);
-        } finally { c.disconnect(); }
+        try { return Net.call(url, body, "application/json", key); }
+        catch (Net.Code e) {
+            if (e.code == 401 || e.code == 403) throw new IOException("티맵 앱키가 맞지 않거나 TMAP 상품을 신청하지 않았습니다 (" + e.code + ")");
+            if (e.code == 429) throw new IOException("오늘 무료 사용량을 다 썼습니다");
+            throw new IOException("티맵 응답 오류 " + e.code);
+        }
     }
 }

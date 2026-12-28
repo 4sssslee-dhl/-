@@ -13,8 +13,8 @@ import kr.studiodhl.nav.core.*;
 /** 위치를 따라가며 안내를 만들고, 연결된 안경에 1초마다 보낸다. 화면이 꺼져도 계속 돈다. */
 public final class NavService extends Service implements LocationListener {
     static volatile Hud hud = new Hud(); static volatile boolean running, linked;
-    static volatile Tmap.Place target; static volatile String key = ""; static volatile Location last;
-    private volatile boolean alive; private volatile Guider guide; private Tmap.Place guiding; private boolean routing; private long retryAt;
+    static volatile Tmap.Place target; static volatile String key = ""; static volatile Mode mode = Mode.WALK; static volatile Location last;
+    private volatile boolean alive; private volatile Guider guide; private Tmap.Place guiding; private Mode guidingMode; private volatile String map; private volatile Sketch.Area area; private volatile boolean loading; private volatile long loadAt; private double head; private boolean routing; private long retryAt;
     private BluetoothServerSocket server; private final List<BluetoothSocket> socks = Collections.synchronizedList(new ArrayList<>());
     private LocationManager lm; private PowerManager.WakeLock lock;
 
@@ -37,7 +37,7 @@ public final class NavService extends Service implements LocationListener {
         return START_NOT_STICKY;
     }
     @Override public void onDestroy() {
-        alive = running = linked = false; target = null; hud = new Hud();
+        alive = running = linked = false; target = null; map = null; hud = new Hud();
         if (lm != null) lm.removeUpdates(this); if (lock != null && lock.isHeld()) lock.release();
         try { if (server != null) server.close(); } catch (IOException ignored) { }
         synchronized (socks) { for (BluetoothSocket s : socks) close(s); }
@@ -58,21 +58,33 @@ public final class NavService extends Service implements LocationListener {
     private void step(Location l) {
         Tmap.Place t = target;
         if (t == null) { Hud h = new Hud(); hud = h; return; }
-        if (guide == null || guiding != t) { route(l, t); return; }
-        Hud h = guide.update(l.getLatitude(), l.getLongitude(), l.hasAccuracy() ? l.getAccuracy() : 20); hud = h;
+        if (guide == null || guiding != t || guidingMode != mode) { route(l, t); return; }
+        Hud h = guide.update(l.getLatitude(), l.getLongitude(), l.hasAccuracy() ? l.getAccuracy() : 20); h.speed = l.hasSpeed() ? Math.round(l.getSpeed() * 3.6f) : 0; hud = h;
+        sketch(l, h);
         if (h.state.equals("OFF")) route(l, t);
     }
+    /** 약도를 새로 그리고, 받아둔 도로 범위를 벗어나면 주변 도로를 다시 받는다. */
+    private void sketch(Location l, Hud h) {
+        Mode m = h.mode; double la = l.getLatitude(), lo = l.getLongitude();
+        if (l.hasBearing() && l.getSpeed() > .8f) head = l.getBearing();
+        Sketch.Area a = area; if (a != null && Route.dist(la, lo, a.lat(), a.lon()) > m.load * 2) a = null;
+        map = h.state.equals("DONE") ? null : Sketch.line(a, guide, h.state.equals("GO"), la, lo, head, m);
+        long now = SystemClock.elapsedRealtime();
+        if (loading || now < loadAt || (a != null && a.covers(la, lo, m))) return;
+        loading = true; loadAt = now + 20000;
+        new Thread(() -> { try { area = Sketch.load(la, lo, m); } catch (IOException | RuntimeException e) { loadAt = SystemClock.elapsedRealtime() + 60000; } loading = false; }).start();
+    }
     private void route(Location l, Tmap.Place t) {
-        long now = SystemClock.elapsedRealtime(); if (routing || (guiding == t && now < retryAt)) return;
-        routing = true; guiding = t; retryAt = now + 15000;      // 무료 사용량을 아끼려고 다시 찾기는 15초 간격
-        if (!hud.state.equals("OFF")) { Hud h = new Hud(); h.msg = "경로를 찾는 중"; hud = h; guide = null; }
+        long now = SystemClock.elapsedRealtime(); if (routing || (guiding == t && guidingMode == mode && now < retryAt)) return;
+        final Mode m = mode; boolean fresh = guiding != t || guidingMode != m; routing = true; guiding = t; guidingMode = m; retryAt = now + 15000;      // 무료 사용량을 아끼려고 다시 찾기는 15초 간격
+        if (fresh || !hud.state.equals("OFF")) { Hud h = new Hud(); h.msg = "경로를 찾는 중"; hud = h; guide = null; map = null; }
         new Thread(() -> {
             Route r = null; String err = "";
-            try { r = Tmap.walk(key, l.getLatitude(), l.getLongitude(), t); } catch (IOException | RuntimeException e) { err = e instanceof java.net.UnknownHostException ? "인터넷 연결을 확인하세요" : String.valueOf(e.getMessage()); }
+            try { r = Tmap.route(m, key, l.getLatitude(), l.getLongitude(), t); } catch (IOException | RuntimeException e) { err = e instanceof java.net.UnknownHostException ? "인터넷 연결을 확인하세요" : String.valueOf(e.getMessage()); }
             final Route got = r; final String msg = err;
             new Handler(Looper.getMainLooper()).post(() -> {
-                routing = false; if (!alive || target != t) return;
-                if (got != null) { guide = new Guider(got, t.name); step(last); } else { Hud h = new Hud(); h.msg = msg; hud = h; guide = null; }
+                routing = false; if (!alive || target != t || mode != m) return;
+                if (got != null) { guide = new Guider(got, t.name, m); step(last); } else { Hud h = new Hud(); h.msg = msg; hud = h; guide = null; }
             });
         }).start();
     }
@@ -87,7 +99,7 @@ public final class NavService extends Service implements LocationListener {
     }
     private void send() {
         while (alive) {
-            byte[] b = hud.line().getBytes(StandardCharsets.UTF_8);
+            String mp = map; Hud now = hud; byte[] b = ((mp == null || !(now.state.equals("GO") || now.state.equals("OFF")) ? "M0\n" : mp) + now.line()).getBytes(StandardCharsets.UTF_8);
             for (BluetoothSocket s : new ArrayList<>(socks)) try { s.getOutputStream().write(b); } catch (IOException e) { close(s); socks.remove(s); }
             linked = !socks.isEmpty(); SystemClock.sleep(1000);
         }
