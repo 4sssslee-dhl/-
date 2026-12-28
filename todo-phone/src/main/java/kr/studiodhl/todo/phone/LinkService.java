@@ -22,7 +22,7 @@ public final class LinkService extends Service {
                 .setContentIntent(PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).setOngoing(true).build();
         try { if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE); else startForeground(1, n); }
         catch (RuntimeException e) { stopSelf(); return START_NOT_STICKY; }
-        alive = true; new Thread(this::accept).start(); new Thread(this::send).start(); return START_STICKY;
+        alive = true; new Thread(this::accept).start(); new Thread(this::send).start(); new Thread(() -> { while (alive) { Ms.tick(this, !socks.isEmpty() || Ms.uiOpen); SystemClock.sleep(1000); } }).start(); return START_STICKY;
     }
     @Override public void onDestroy() { alive = linked = false; try { if (server != null) server.close(); } catch (IOException ignored) { } for (BluetoothSocket s : socks) drop(s); super.onDestroy(); }
     private void drop(BluetoothSocket s) { socks.remove(s); try { s.close(); } catch (IOException ignored) { } }
@@ -30,7 +30,7 @@ public final class LinkService extends Service {
     private void accept() {
         while (alive) try {
             server = getSystemService(BluetoothManager.class).getAdapter().listenUsingInsecureRfcommWithServiceRecord("glass-todo", Item.ID);
-            while (alive) { BluetoothSocket s = server.accept(); socks.add(s); new Thread(() -> read(s)).start(); }
+            while (alive) { BluetoothSocket s = server.accept(); socks.add(s); Ms.soon(); new Thread(() -> read(s)).start(); }
         } catch (IOException | RuntimeException e) { SystemClock.sleep(3000); }
     }
     private void read(BluetoothSocket s) {

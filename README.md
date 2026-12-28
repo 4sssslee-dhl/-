@@ -39,3 +39,5 @@ SK open API에서 받은 앱키를 휴대폰 앱에 입력해야 합니다. 앱�
 
 - `todo-phone` (휴대폰): 할 일 적기, 오늘 일정 읽기. 할 일은 휴대폰에만 저장
 - `todo-glass` (안경): 목록 보기. 밀어서 고르고 탭하면 완료
+
+Microsoft To Do 연결: Microsoft Entra에 앱을 등록해 받은 앱 ID를 휴대폰 앱에 넣고, 기기 코드로 로그인합니다. 권한은 Tasks.ReadWrite. 앱 ID와 로그인 정보는 저장소에 올리지 마세요.

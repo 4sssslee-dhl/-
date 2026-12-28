@@ -20,7 +20,7 @@ final class Store {
     }
     private static void save(Context c, List<Item> l) { sp(c).edit().putString("items", Item.save(l)).apply(); version++; }
     static synchronized void add(Context c, String text) { List<Item> l = todos(c); long id = System.currentTimeMillis(); for (Item i : l) id = Math.max(id, i.id + 1); l.add(new Item(id, text, false, false)); save(c, l); }
-    static synchronized void mark(Context c, long id, boolean done) { List<Item> l = todos(c); for (Item i : l) if (i.id == id && i.done != done) { i.done = done; i.day = done ? LocalDate.now().toString() : ""; save(c, l); return; } }
+    static synchronized void mark(Context c, long id, boolean done) { if (Ms.mark(c, id, done)) return; List<Item> l = todos(c); for (Item i : l) if (i.id == id && i.done != done) { i.done = done; i.day = done ? LocalDate.now().toString() : ""; save(c, l); return; } }
     static synchronized void remove(Context c, long id) { List<Item> l = todos(c); if (l.removeIf(i -> i.id == id)) save(c, l); }
     static boolean calendar(Context c) { return sp(c).getBoolean("cal", false) && c.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED; }
     static void calendar(Context c, boolean on) { sp(c).edit().putBoolean("cal", on).apply(); version++; }
@@ -38,5 +38,5 @@ final class Store {
         } catch (RuntimeException ignored) { }
         return l;
     }
-    static List<Item> all(Context c) { List<Item> l = events(c); l.addAll(todos(c)); return l; }
+    static List<Item> all(Context c) { List<Item> l = events(c); l.addAll(todos(c)); l.addAll(Ms.items(c)); return l; }
 }
