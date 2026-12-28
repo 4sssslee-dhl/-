@@ -23,3 +23,11 @@ KOBIS 실시간 예매율을 안경에 띄우는 앱입니다. 안경이 와이�
 Hi Rokid 앱 > Toolbox > Glasses app management에서 APK 설치, 또는 5핀 개발자 케이블로 `adb install -r app-debug.apk`.
 
 서명 파일은 저장소에 없습니다. 빌드마다 서명이 달라지므로 새 버전은 안경에서 기존 앱을 지우고 설치하세요.
+
+# 안경 길안내 (도보)
+
+TMAP Open API로 길을 찾아 안경에 화살표를 띄웁니다. 앱이 두 개입니다.
+- `nav-phone` (휴대폰): 목적지 검색, GPS, 경로. 블루투스로 안경에 1초마다 전송
+- `nav-glass` (안경): 받은 안내를 표시
+
+SK open API에서 받은 앱키를 휴대폰 앱에 입력해야 합니다. 앱키는 저장소에 올리지 마세요.
