@@ -34,3 +34,8 @@ Hi Rokid 앱 > Toolbox > Glasses app management에서 APK 설치, 또는 5핀 �
 약도: Overpass API. 지도 자료 © OpenStreetMap 기여자 (ODbL).
 
 SK open API에서 받은 앱키를 휴대폰 앱에 입력해야 합니다. 앱키는 저장소에 올리지 마세요.
+
+# 안경 할 일
+
+- `todo-phone` (휴대폰): 할 일 적기, 오늘 일정 읽기. 할 일은 휴대폰에만 저장
+- `todo-glass` (안경): 목록 보기. 밀어서 고르고 탭하면 완료

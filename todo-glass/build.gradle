@@ -1,0 +1,10 @@
+// 안경은 안드로이드 12. 30으로 두면 블루투스 권한 창 없이 바로 켜진다.
+plugins { id 'com.android.application' }
+android {
+    namespace 'kr.studiodhl.todo.glass'
+    compileSdk 35
+    defaultConfig { applicationId 'kr.studiodhl.todo.glass'; minSdk 28; targetSdk 30; versionCode 1; versionName '1.0' }
+    sourceSets { main { java.srcDirs += '../todo-core/java' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}

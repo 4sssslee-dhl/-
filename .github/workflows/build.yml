@@ -20,3 +20,9 @@ jobs:
         with: { name: nav-apk, path: out }
       - uses: actions/upload-artifact@v4
         with: { name: yemae-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+      - run: |
+          mkdir todo
+          cp todo-phone/build/outputs/apk/debug/todo-phone-debug.apk todo/1-phone-todo.apk
+          cp todo-glass/build/outputs/apk/debug/todo-glass-debug.apk todo/2-glasses-todo.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: todo-apk, path: todo }
