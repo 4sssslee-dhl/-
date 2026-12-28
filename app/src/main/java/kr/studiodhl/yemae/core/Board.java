@@ -50,33 +50,27 @@ public final class Board {
         }
         Snap prev = Snap.before(snaps, s);
         if (detail != null && s.find(detail) == null) detail = null;
-        if (detail != null) detail(p, s, prev); else list(p, s, prev);
+        if (detail != null) detail(new Zoom(p, .75f, 60, 80), s, prev); else list(p, s, prev);
     }
 
+    /** 가운데에 작게: 5편씩 한 줄로. 관객수는 자세히 화면에서 본다. */
     void list(Pen p, Snap s, Snap prev) {
-        cursor = Math.min(cursor, count() - 1);
-        p.text(t(s.at, "HH:mm") + " 예매율", 20, 50, 32, true, Pen.LEFT, 2);
-        p.text(loading ? "가져오는 중" : !status.isEmpty() ? status : cursor < 0 ? "탭 = 새로고침" : t(s.at, "M월 d일"), W - 20, 48, 22, cursor < 0, Pen.RIGHT, cursor < 0 ? 2 : 1);
-        if (cursor < 0) p.box(8, 12, W - 16, 54, false, 2);
-        List<String> al = Snap.alerts(s, prev, mine);
-        if (!al.isEmpty()) {
-            p.box(8, 76, W - 16, 42, true, 2);
-            p.text(cut(p, (al.size() > 1 ? "급변 " + al.size() + "편  " : "급변  ") + al.get(0), 22, true, W - 40), 20, 105, 22, true, Pen.LEFT, -1);
-        } else p.text(prev == null ? "다음 수집부터 증감이 나옵니다" : t(prev.at, "HH:mm") + " 대비 급변 없음", 20, 105, 22, false, Pen.LEFT, 0);
+        cursor = Math.min(cursor, count() - 1); final float L = 60, R = 420, T = 196;
+        p.text(t(s.at, "HH:mm") + " 예매율", L, T, 22, true, Pen.LEFT, 2);
         int page = Math.max(0, cursor) / PER;
+        p.text(loading ? "가져오는 중" : !status.isEmpty() ? status : cursor < 0 ? "탭 = 새로고침" : (page + 1) + "/" + ((count() + PER - 1) / PER), R, T, 19, cursor < 0, Pen.RIGHT, cursor < 0 ? 2 : 1);
+        if (cursor < 0) p.line(L, T + 9, R, T + 9, 2, 2);
         for (int i = 0; i < PER; i++) {
             int k = page * PER + i; if (k >= count()) break;
-            Row r = s.rows.get(k); Row q = prev == null ? null : prev.find(r.key()); float y = 128 + i * 92;
-            boolean on = k == cursor, my = r.key().equals(mine);
-            if (on) p.box(8, y, W - 16, 86, false, 2);
-            p.text(String.valueOf(r.rank), 42, y + 40, 30, true, Pen.CENTER, on ? 2 : 1);
-            String rate = r.rate + "%"; float rw = p.width(rate, 34, true);
-            p.text(rate, W - 20, y + 40, 34, true, Pen.RIGHT, 2);
-            p.text(cut(p, (my ? "★ " : "") + r.title, 27, true, W - 20 - rw - 14 - 72), 72, y + 38, 27, true, Pen.LEFT, on || my ? 2 : 1);
-            p.text(n(r.count) + "명", 72, y + 72, 23, false, Pen.LEFT, 1);
-            if (prev != null) { double d = q == null ? 0 : diff(r, q); p.text(q != null ? delta(d) : prev.rows.size() < SHOW ? "" : "새 진입", W - 20, y + 72, 23, Math.abs(d) >= Snap.SHARP, Pen.RIGHT, d == 0 ? 0 : 2); }
+            Row r = s.rows.get(k); Row q = prev == null ? null : prev.find(r.key()); float y = T + 42 + i * 40; boolean on = k == cursor, my = r.key().equals(mine);
+            double d = q == null ? 0 : diff(r, q); String dl = d == 0 ? "" : (d > 0 ? "▲" : "▼") + String.format(Locale.US, "%.1f", Math.abs(d));
+            p.text(dl, R, y, 18, Math.abs(d) >= Snap.SHARP, Pen.RIGHT, Math.abs(d) >= Snap.SHARP ? 2 : 1);
+            p.text(r.rate + "%", R - 58, y, 23, true, Pen.RIGHT, 2);
+            p.text(cut(p, r.rank + " " + (my ? "★" : "") + r.title, 22, on, R - 58 - 78 - L), L, y, 22, on, Pen.LEFT, on || my ? 2 : 1);
+            if (on) p.line(L, y + 9, R, y + 9, 2, 2);
         }
-        p.text((page + 1) + "/" + ((count() + PER - 1) / PER) + "쪽 · 밀기 이동 · 탭 자세히", W / 2f, 622, 20, false, Pen.CENTER, 0);
+        List<String> al = Snap.alerts(s, prev, mine);
+        if (!al.isEmpty()) p.text(cut(p, "급변 " + al.get(0), 19, true, R - L), W / 2f, T + 246, 19, true, Pen.CENTER, 2);
     }
 
     void detail(Pen p, Snap s, Snap prev) {

@@ -34,5 +34,7 @@ jobs:
           mkdir direct
           cp rate/build/outputs/apk/debug/rate-debug.apk direct/glasses-rate.apk
           cp app/build/outputs/apk/debug/app-debug.apk direct/glasses-yemae.apk
+          cp direct/glasses-rate.apk direct/rate-small.apk
+          cp direct/glasses-yemae.apk direct/yemae-small.apk
           gh release view apk >/dev/null 2>&1 || gh release create apk --title "안경 앱 설치 파일" --notes "glasses-rate: 환율, glasses-yemae: 예매율"
           gh release upload apk direct/*.apk --clobber

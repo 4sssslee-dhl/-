@@ -5,7 +5,19 @@ public final class Face {
     public static final int W = 480, H = 640;
     static String n(double v) { return String.format(Locale.US, "%,.1f", v); }
     static String t(long at, String f) { SimpleDateFormat s = new SimpleDateFormat(f, Locale.KOREA); s.setTimeZone(TimeZone.getTimeZone("Asia/Seoul")); return s.format(new Date(at)); }
-    public static void draw(Pen p, Rates r, long now) {
+    /** 작게 보기 세 단계. 밀어서 바꾼다. */
+    public static final float[] SIZES = {.8f, 1f, 1.3f};
+    public static void draw(Pen p, Rates r, long now, int size, boolean chart) {
+        if (chart || r.at == 0) { draw(new Zoom(p, .7f, 72, 96), r, now); return; }
+        float k = SIZES[size]; Zoom z = new Zoom(p, k, 240 - 240 * k, 320 - 320 * k); boolean fresh = now - r.at < 60000;
+        for (int i = 0; i < 2; i++) {
+            double v = i == 0 ? r.usd : r.eur; float y = 310 + i * 48; List<double[]> h = r.past;
+            z.text(i == 0 ? "달러" : "유로", 100, y, 24, false, Pen.LEFT, 1); z.text(n(v), 292, y, 36, true, Pen.RIGHT, 2);
+            if (!h.isEmpty()) { double d = Math.round((v - h.get(h.size() - 1)[i]) * 10) / 10.0; z.text(d == 0 ? "-" : (d > 0 ? "▲" : "▼") + n(Math.abs(d)), 380, y, 22, true, Pen.RIGHT, 1); }
+        }
+        z.text(fresh ? t(r.at, "HH:mm") : "연결 끊김 · " + t(r.at, "HH:mm") + " 값", 240, 392, 18, !fresh, Pen.CENTER, fresh ? 0 : 2);
+    }
+    static void draw(Pen p, Rates r, long now) {
         if (r.at == 0) { p.text("환율", 240, 280, 40, true, Pen.CENTER, 2); p.text("가져오는 중 · 와이파이 필요", 240, 330, 25, false, Pen.CENTER, 1); return; }
         boolean fresh = now - r.at < 60000;
         p.text("환율", 20, 48, 32, true, Pen.LEFT, 2);
