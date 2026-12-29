@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 9f47b3e..76cfbe7 100644
+index 9f47b3e..cf2c557 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -39,8 +39,8 @@ configure<ApplicationExtension> {
@@ -13,6 +13,31 @@ index 9f47b3e..76cfbe7 100644
          buildConfigField("boolean", "ROKID_GLASS_MODE", rokidGlassMode.get())
          minSdk {
              version = release(NEWPIPE_VERSION_SDK_MIN)
+@@ -55,6 +55,7 @@ configure<ApplicationExtension> {
+         System.getProperty("versionNameSuffix")?.let { versionNameSuffix = it }
+ 
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
++        ndk { abiFilters += "arm64-v8a" }
+     }
+ 
+     buildTypes {
+@@ -112,6 +113,7 @@ configure<ApplicationExtension> {
+     }
+ 
+     packaging {
++        jniLibs { useLegacyPackaging = true }
+         resources {
+             // remove two files which belong to jsoup
+             // no idea how they ended up in the META-INF dir...
+@@ -205,6 +207,8 @@ dependencies {
+ 
+     // NewPipe libraries
+     implementation(projects.shared)
++    // Speech recognition: github.com/k2-fsa/sherpa-onnx v2.0.4 (Apache-2.0), see trailer.yml
++    implementation(files("libs/sherpa-onnx.aar"))
+     implementation(libs.newpipe.nanojson)
+     implementation(libs.newpipe.extractor)
+     implementation(libs.newpipe.filepicker)
 diff --git a/app/src/main/java/org/schabi/newpipe/App.kt b/app/src/main/java/org/schabi/newpipe/App.kt
 index 3ca2595..71aecb4 100644
 --- a/app/src/main/java/org/schabi/newpipe/App.kt
@@ -85,6 +110,47 @@ index 21fb3ef..d7028f7 100644
              final TextEllipsizer ellipsizer = new TextEllipsizer(
                      headerBinding.playlistDescription, 5, getServiceById(result.getServiceId()));
              ellipsizer.setStateChangeListener(isEllipsized ->
+diff --git a/app/src/main/java/org/schabi/newpipe/fragments/list/search/SearchFragment.java b/app/src/main/java/org/schabi/newpipe/fragments/list/search/SearchFragment.java
+index 46afcd8..cffce7a 100644
+--- a/app/src/main/java/org/schabi/newpipe/fragments/list/search/SearchFragment.java
++++ b/app/src/main/java/org/schabi/newpipe/fragments/list/search/SearchFragment.java
+@@ -74,6 +74,7 @@ import org.schabi.newpipe.local.history.HistoryRecordManager;
+ import org.schabi.newpipe.rokid.RokidDialogNavigationHelper;
+ import org.schabi.newpipe.rokid.RokidKeyboardController;
+ import org.schabi.newpipe.rokid.RokidMode;
++import org.schabi.newpipe.rokid.RokidVoiceSearch;
+ import org.schabi.newpipe.settings.NewPipeSettings;
+ import org.schabi.newpipe.util.Constants;
+ import org.schabi.newpipe.util.DeviceUtils;
+@@ -787,6 +788,18 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
+         if (activity == null || searchEditText == null) {
+             return;
+         }
++        if (RokidMode.enabled()) {
++            hideKeyboardSearch();
++            RokidVoiceSearch.show(activity, query -> {
++                if (searchEditText != null && isAdded()) {
++                    hideKeyboardSearch();
++                    searchEditText.setText(query);
++                    searchEditText.setSelection(query.length());
++                    search(query, contentFilter, sortFilter);
++                }
++            }, this::showKeyboardSearch);
++            return;
++        }
+         if (!isVoiceSearchAvailable()) {
+             Toast.makeText(activity, R.string.voice_search_unavailable, Toast.LENGTH_SHORT).show();
+             showKeyboardSearch();
+@@ -829,6 +842,9 @@ public class SearchFragment extends BaseListFragment<SearchInfo, ListExtractor.I
+         if (activity == null) {
+             return false;
+         }
++        if (RokidMode.enabled()) {
++            return true; // the glasses recognise speech themselves
++        }
+         try {
+             return SpeechRecognizer.isRecognitionAvailable(activity);
+         } catch (final RuntimeException e) {
 diff --git a/app/src/main/java/org/schabi/newpipe/player/datasource/YoutubeHttpDataSource.java b/app/src/main/java/org/schabi/newpipe/player/datasource/YoutubeHttpDataSource.java
 index 25f92df..82f7bb1 100644
 --- a/app/src/main/java/org/schabi/newpipe/player/datasource/YoutubeHttpDataSource.java
@@ -248,10 +314,10 @@ index 0000000..57f93e5
 +    }
 +}
 diff --git a/app/src/main/java/org/schabi/newpipe/rokid/RokidKeyboardController.java b/app/src/main/java/org/schabi/newpipe/rokid/RokidKeyboardController.java
-index 402f6b3..986c4d8 100644
+index 402f6b3..903133a 100644
 --- a/app/src/main/java/org/schabi/newpipe/rokid/RokidKeyboardController.java
 +++ b/app/src/main/java/org/schabi/newpipe/rokid/RokidKeyboardController.java
-@@ -32,23 +32,34 @@ public final class RokidKeyboardController {
+@@ -32,23 +32,33 @@ public final class RokidKeyboardController {
      }
  
      private static final int KEY_COLUMNS = 8;
@@ -259,13 +325,12 @@ index 402f6b3..986c4d8 100644
 +     * Swiping back from the first key reaches go, del and space first.
 +     */
 +    private static final String[] HANGUL_KEYS = {
-+            "ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
++            "voice", "ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ", "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅊ", "ㅋ", "ㅌ", "ㅍ", "ㅎ",
 +            "ㅏ", "ㅓ", "ㅗ", "ㅜ", "ㅡ", "ㅣ", "ㅐ", "ㅔ", "ㅑ", "ㅕ", "ㅛ", "ㅠ",
-+            "ㄲ", "ㄸ", "ㅃ", "ㅆ", "ㅉ", "123", "abc", "clear", "voice", "예고편",
++            "ㄲ", "ㄸ", "ㅃ", "ㅆ", "ㅉ", "123", "abc", "clear", "예고편",
 +            "space", "del", "go"
 +    };
 +    private static final String[] HANGUL_KEYS_NO_VOICE = without(HANGUL_KEYS, "voice");
-+    private static final int FIRST_VOWEL = 14;
      private static final String[] LETTER_KEYS = {
              "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
              "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
@@ -290,7 +355,7 @@ index 402f6b3..986c4d8 100644
      };
      private static final WeakHashMap<Activity, RokidKeyboardController> INSTANCES =
              new WeakHashMap<>();
-@@ -71,7 +82,7 @@ public final class RokidKeyboardController {
+@@ -71,7 +81,7 @@ public final class RokidKeyboardController {
      @Nullable
      private LinearLayout keyRows;
      private final ArrayList<TextView> keyViews = new ArrayList<>();
@@ -299,7 +364,7 @@ index 402f6b3..986c4d8 100644
      private int selectedIndex = 0;
  
      private RokidKeyboardController(@NonNull final Activity activity) {
-@@ -154,7 +165,7 @@ public final class RokidKeyboardController {
+@@ -154,7 +164,7 @@ public final class RokidKeyboardController {
          enterKeyLabel = onEnterLabel == null || onEnterLabel.length() == 0
                  ? activity.getString(R.string.search) : onEnterLabel;
          if (targetChanged) {
@@ -308,7 +373,7 @@ index 402f6b3..986c4d8 100644
              selectedIndex = 0;
          } else {
              keys = keysForCurrentVoiceMode();
-@@ -348,8 +359,22 @@ public final class RokidKeyboardController {
+@@ -348,8 +358,23 @@ public final class RokidKeyboardController {
                  keys = letterKeys();
                  selectedIndex = 0;
                  break;
@@ -325,7 +390,8 @@ index 402f6b3..986c4d8 100644
 +                if (RokidHangul.isJamo(key)) {
 +                    insertJamo(key.charAt(0));
 +                    // consonant -> vowels, vowel -> consonants: far fewer swipes
-+                    selectedIndex = RokidHangul.isVowel(key.charAt(0)) ? 0 : FIRST_VOWEL;
++                    selectedIndex = java.util.Arrays.asList(keys).indexOf(
++                            RokidHangul.isVowel(key.charAt(0)) ? "ㄱ" : "ㅏ");
 +                } else {
 +                    insert(key);
 +                }
@@ -413,12 +479,18 @@ index 402f6b3..986c4d8 100644
                  return key;
          }
 diff --git a/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavBar.java b/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavBar.java
-index 3750b4f..02bbf47 100644
+index 3750b4f..43c5f27 100644
 --- a/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavBar.java
 +++ b/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavBar.java
-@@ -60,7 +60,8 @@ public final class RokidKioskNavBar {
+@@ -58,9 +58,13 @@ public final class RokidKioskNavBar {
+             button.setSelected(selected);
+             button.setOnClickListener(v -> {
                  try {
-                     if (item.isSearchAction()) {
+-                    if (item.isSearchAction()) {
++                    if (item.isVoiceAction()) {
++                        RokidVoiceSearch.show(fragment.requireActivity(),
++                                query -> openSearch(fragment, query), null);
++                    } else if (item.isSearchAction()) {
                          NavigationHelper.openSearchFragment(fragment.getParentFragmentManager(),
 -                                ServiceHelper.getSelectedServiceId(fragment.requireContext()), "");
 +                                ServiceHelper.getSelectedServiceId(fragment.requireContext()),
@@ -426,11 +498,33 @@ index 3750b4f..02bbf47 100644
                      } else {
                          RokidKioskNavigator.open(fragment, item.getKioskId());
                      }
+@@ -87,6 +91,13 @@ public final class RokidKioskNavBar {
+         }
+     }
+ 
++    private static void openSearch(@NonNull final Fragment fragment, @NonNull final String query) {
++        if (fragment.isAdded() && !fragment.getParentFragmentManager().isStateSaved()) {
++            NavigationHelper.openSearchFragment(fragment.getParentFragmentManager(),
++                    ServiceHelper.getSelectedServiceId(fragment.requireContext()), query);
++        }
++    }
++
+     private static int findSelectedIndex(
+             @NonNull final List<RokidKioskNavigator.KioskNavItem> items,
+             @Nullable final String currentKioskId
 diff --git a/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavigator.java b/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavigator.java
-index 36f60b3..b3525f9 100644
+index 36f60b3..997bdd8 100644
 --- a/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavigator.java
 +++ b/app/src/main/java/org/schabi/newpipe/rokid/RokidKioskNavigator.java
-@@ -95,8 +95,11 @@ public final class RokidKioskNavigator {
+@@ -22,6 +22,7 @@ import java.util.Set;
+ public final class RokidKioskNavigator {
+     private static final String LIVE_KIOSK_ID = "live";
+     private static final String SEARCH_ACTION_ID = "__rokid_search__";
++    private static final String VOICE_ACTION_ID = "__rokid_voice__";
+     private static final String BROKEN_COMBINED_TRENDING_KIOSK_ID = "Trending";
+ 
+     private static final String[] PREFERRED_VIDEO_KIOSKS = {
+@@ -95,8 +96,12 @@ public final class RokidKioskNavigator {
          }
  
          final Set<String> kiosks = service.getKioskList().getAvailableKiosks();
@@ -438,13 +532,14 @@ index 36f60b3..b3525f9 100644
 -                context.getString(R.string.search));
 +        final List<KioskNavItem> items = findTopBarItems(kiosks,
 +                kioskId -> getTopBarLabel(context, kioskId), context.getString(R.string.search));
++        items.add(0, KioskNavItem.voice("말로 찾기"));
 +        items.add(1, KioskNavItem.preset("예고편", "영화 예고편"));
 +        items.add(2, KioskNavItem.preset("해외 예고편", "official movie trailer"));
 +        return items;
      }
  
      @Nullable
-@@ -202,6 +205,7 @@ public final class RokidKioskNavigator {
+@@ -202,6 +207,7 @@ public final class RokidKioskNavigator {
          private final String kioskId;
          private final String label;
          private final boolean searchAction;
@@ -452,7 +547,7 @@ index 36f60b3..b3525f9 100644
  
          private KioskNavItem(
                  @NonNull final String kioskId,
-@@ -226,6 +230,22 @@ public final class RokidKioskNavigator {
+@@ -226,6 +232,31 @@ public final class RokidKioskNavigator {
              return new KioskNavItem(SEARCH_ACTION_ID, label, true);
          }
  
@@ -468,6 +563,15 @@ index 36f60b3..b3525f9 100644
 +        }
 +
 +        @NonNull
++        private static KioskNavItem voice(@NonNull final String label) {
++            return new KioskNavItem(VOICE_ACTION_ID, label, true);
++        }
++
++        public boolean isVoiceAction() {
++            return VOICE_ACTION_ID.equals(kioskId);
++        }
++
++        @NonNull
 +        public String getQuery() {
 +            return query;
 +        }
@@ -475,6 +579,527 @@ index 36f60b3..b3525f9 100644
          @NonNull
          public String getKioskId() {
              return kioskId;
+diff --git a/app/src/main/java/org/schabi/newpipe/rokid/RokidSpeech.java b/app/src/main/java/org/schabi/newpipe/rokid/RokidSpeech.java
+new file mode 100644
+index 0000000..1b0be62
+--- /dev/null
++++ b/app/src/main/java/org/schabi/newpipe/rokid/RokidSpeech.java
+@@ -0,0 +1,81 @@
++package org.schabi.newpipe.rokid;
++
++import androidx.annotation.NonNull;
++
++/** The parts of voice search that need no Android: when to stop listening, and text clean-up. */
++final class RokidSpeech {
++    static final int SAMPLE_RATE = 16000;
++    /** 50 ms. */
++    static final int FRAME = SAMPLE_RATE / 20;
++    static final int MAX_FRAMES = 20 * 9;
++    private static final int WARM_UP_FRAMES = 4;
++    private static final int START_FRAMES = 3;
++    private static final int END_FRAMES = 22;
++    private static final float MIN_LEVEL = 0.004f;
++
++    private int frames;
++    private int loudInRow;
++    private int quietInRow;
++    private boolean started;
++    private float noise = -1f;
++
++    /** Feed one frame's level; returns true once the speaker has finished. */
++    boolean finished(final float level) {
++        frames++;
++        if (frames > WARM_UP_FRAMES && level > 0.0001f) {
++            noise = noise < 0 || level < noise ? level : noise * 1.01f;
++            if (level > Math.max(noise * 3f, MIN_LEVEL)) {
++                loudInRow++;
++                quietInRow = 0;
++                started |= loudInRow >= START_FRAMES;
++            } else {
++                loudInRow = 0;
++                quietInRow++;
++            }
++        } else {
++            quietInRow++;
++        }
++        return started && quietInRow >= END_FRAMES || frames >= MAX_FRAMES;
++    }
++
++    boolean hasStarted() {
++        return started;
++    }
++
++    static float level(@NonNull final short[] audio, final int from, final int count) {
++        double mean = 0;
++        for (int i = from; i < from + count; i++) {
++            mean += audio[i];
++        }
++        mean /= Math.max(count, 1);
++        double sum = 0;
++        for (int i = from; i < from + count; i++) {
++            sum += (audio[i] - mean) * (audio[i] - mean);
++        }
++        return (float) (Math.sqrt(sum / Math.max(count, 1)) / 32768.0);
++    }
++
++    /** To floats, with quiet recordings turned up and a little silence at the end. */
++    @NonNull
++    static float[] prepare(@NonNull final short[] audio, final int count) {
++        int peak = 1;
++        for (int i = 0; i < count; i++) {
++            peak = Math.max(peak, Math.abs((int) audio[i]));
++        }
++        final float gain = Math.min(20f, Math.max(1f, 0.6f * 32768f / peak)) / 32768f;
++        final float[] samples = new float[count + SAMPLE_RATE / 2];
++        for (int i = 0; i < count; i++) {
++            samples[i] = audio[i] * gain;
++        }
++        return samples;
++    }
++
++    /** "듄 파트 쓰리 예고편 보여 줘." becomes "듄 파트 쓰리 예고편". */
++    @NonNull
++    static String toQuery(@NonNull final String heard) {
++        final String text = heard.replaceAll("[.?!,~]+", " ").replaceAll("\\s+", " ").trim();
++        final String query = text.replaceAll("를?( 좀)? ?"
++                + "(보여|틀어|찾아|검색해|재생해) ?(줘|줘요|주세요|줄래|봐)$", "").trim();
++        return query.isEmpty() ? text : query;
++    }
++}
+diff --git a/app/src/main/java/org/schabi/newpipe/rokid/RokidVoiceSearch.java b/app/src/main/java/org/schabi/newpipe/rokid/RokidVoiceSearch.java
+new file mode 100644
+index 0000000..b336217
+--- /dev/null
++++ b/app/src/main/java/org/schabi/newpipe/rokid/RokidVoiceSearch.java
+@@ -0,0 +1,428 @@
++package org.schabi.newpipe.rokid;
++
++import android.Manifest;
++import android.annotation.SuppressLint;
++import android.app.Activity;
++import android.app.Dialog;
++import android.content.pm.PackageManager;
++import android.graphics.Color;
++import android.graphics.Typeface;
++import android.media.AudioFormat;
++import android.media.AudioRecord;
++import android.media.MediaRecorder;
++import android.os.SystemClock;
++import android.util.Log;
++import android.view.Gravity;
++import android.view.ViewGroup;
++import android.view.WindowManager;
++import android.widget.LinearLayout;
++import android.widget.TextView;
++
++import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
++import androidx.core.app.ActivityCompat;
++import androidx.core.content.ContextCompat;
++
++import com.k2fsa.sherpa.onnx.OfflineModelConfig;
++import com.k2fsa.sherpa.onnx.OfflineRecognizer;
++import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
++import com.k2fsa.sherpa.onnx.OfflineStream;
++
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.io.InputStream;
++import java.net.HttpURLConnection;
++import java.net.URL;
++import java.security.MessageDigest;
++import java.util.concurrent.FutureTask;
++import java.util.function.Consumer;
++
++/**
++ * Korean voice search that runs on the glasses, which have no speech service of their own.
++ * The recording never leaves the device; only the recognised words are searched.
++ */
++public final class RokidVoiceSearch {
++    private static final String TAG = "RokidVoiceSearch";
++    private static final int PERMISSION_REQUEST = 4022;
++    private static final String[] SOURCES = {
++            "https://github.com/4sssslee-dhl/-/releases/download/apk/",
++            "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-korean-2024-06-24/resolve/main/"
++    };
++    private static final String ENCODER = "encoder-epoch-99-avg-1.int8.onnx";
++    private static final String DECODER = "decoder-epoch-99-avg-1.int8.onnx";
++    private static final String JOINER = "joiner-epoch-99-avg-1.int8.onnx";
++    private static final String TOKENS = "tokens.txt";
++    private static final String[][] FILES = {
++            {TOKENS, "016bdf0965029263b7ad01b742366ee542ef0bef38261510e8176ff6f2e9e668"},
++            {JOINER, "eb654db1ea2cc9d63474855f65958b6059084692a9f2eb4f3812aceb1e416a20"},
++            {DECODER, "2cc8c04ea080a657c18ebc59702e6b049cef08163eba5d68ac5bf707925cb0fb"},
++            {ENCODER, "8b196d723421a0513c98ec25da2c43420c029e817f5e4a90b29ff80291c0af2b"}
++    };
++    private static final long TOTAL_BYTES = 76_271_087L;
++
++    private final Activity activity;
++    private final Consumer<String> onQuery;
++    @Nullable
++    private final Runnable onCancel;
++    private final File folder;
++    private final Dialog dialog;
++    private final TextView title;
++    private final TextView detail;
++    private volatile boolean closed;
++    private volatile boolean finishNow;
++    private volatile boolean listening;
++    private volatile boolean busy;
++
++    private RokidVoiceSearch(@NonNull final Activity activity,
++                             @NonNull final Consumer<String> onQuery,
++                             @Nullable final Runnable onCancel) {
++        this.activity = activity;
++        this.onQuery = onQuery;
++        this.onCancel = onCancel;
++        folder = new File(activity.getFilesDir(), "speech-ko");
++        title = text(30, Typeface.BOLD);
++        detail = text(18, Typeface.NORMAL);
++
++        final LinearLayout panel = new LinearLayout(activity);
++        panel.setOrientation(LinearLayout.VERTICAL);
++        panel.setGravity(Gravity.CENTER);
++        panel.setBackgroundColor(Color.BLACK);
++        panel.addView(title);
++        panel.addView(detail);
++
++        dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
++        dialog.setContentView(panel, new ViewGroup.LayoutParams(
++                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
++        if (dialog.getWindow() != null) {
++            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
++        }
++        panel.setOnClickListener(v -> tapped());
++        dialog.setOnKeyListener((d, keyCode, event) -> {
++            switch (RokidKeyMapper.map(event)) {
++                case SELECT:
++                    tapped();
++                    return true;
++                case BACK:
++                    dialog.cancel();
++                    return true;
++                default:
++                    return true;
++            }
++        });
++        dialog.setOnCancelListener(d -> {
++            if (this.onCancel != null) {
++                this.onCancel.run();
++            }
++        });
++        dialog.setOnDismissListener(d -> closed = true);
++    }
++
++    public static void show(@NonNull final Activity activity,
++                            @NonNull final Consumer<String> onQuery,
++                            @Nullable final Runnable onCancel) {
++        if (activity.isFinishing() || activity.isDestroyed()) {
++            return;
++        }
++        final RokidVoiceSearch search = new RokidVoiceSearch(activity, onQuery, onCancel);
++        search.dialog.show();
++        search.start();
++    }
++
++    private void tapped() {
++        if (listening) {
++            finishNow = true;
++        } else if (!busy) {
++            start();
++        }
++    }
++
++    private void start() {
++        busy = true;
++        finishNow = false;
++        say("준비 중", "");
++        new Thread(this::run, "rokid-voice").start();
++    }
++
++    private void run() {
++        String heard = null;
++        try {
++            if (waitForPermission() && download()) {
++                heard = listen();
++            }
++        } catch (final IOException e) {
++            Log.w(TAG, "download", e);
++            say("받지 못했어요", "와이파이를 확인하고\n탭하면 이어서 받아요");
++            busy = false;
++            return;
++        } catch (final Throwable e) {
++            Log.e(TAG, "voice search", e);
++            say("음성 검색 오류", e.getClass().getSimpleName() + "\n" + e.getMessage()
++                    + "\n탭하면 다시 해요");
++            busy = false;
++            return;
++        }
++        if (heard != null && !closed) {
++            final String query = RokidSpeech.toQuery(heard);
++            if (query.isEmpty()) {
++                say("못 들었어요", "탭하고 다시 말해 주세요");
++            } else {
++                activity.runOnUiThread(() -> {
++                    if (!closed && !activity.isFinishing() && !activity.isDestroyed()) {
++                        dialog.dismiss();
++                        onQuery.accept(query);
++                    }
++                });
++            }
++        }
++        busy = false;
++    }
++
++    private boolean hasPermission() {
++        return ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO)
++                == PackageManager.PERMISSION_GRANTED;
++    }
++
++    private boolean waitForPermission() throws InterruptedException {
++        if (hasPermission()) {
++            return true;
++        }
++        say("마이크 허용", "마이크를 허용해 주세요");
++        activity.runOnUiThread(() -> ActivityCompat.requestPermissions(activity,
++                new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_REQUEST));
++        for (int i = 0; i < 120 && !closed; i++) {
++            Thread.sleep(250);
++            if (hasPermission()) {
++                return true;
++            }
++        }
++        say("마이크 허용이 필요해요", "탭하면 다시 물어봐요");
++        return false;
++    }
++
++    /** Fetches the speech files once; an interrupted download carries on where it stopped. */
++    private boolean download() throws Exception {
++        long done = 0;
++        for (final String[] file : FILES) {
++            final File target = new File(folder, file[0]);
++            if (!target.exists()) {
++                fetch(file[0], file[1], target, done);
++            }
++            if (closed) {
++                return false;
++            }
++            done += target.length();
++        }
++        return true;
++    }
++
++    private void fetch(final String name, final String hash, final File target, final long before)
++            throws Exception {
++        if (!folder.isDirectory() && !folder.mkdirs()) {
++            throw new IOException("mkdirs");
++        }
++        final File part = new File(folder, name + ".part");
++        IOException failure = null;
++        for (final String source : SOURCES) {
++            try {
++                fetchFrom(new URL(source + name), part, before);
++                if (closed) {
++                    return;
++                }
++                if (hash.equals(sha256(part)) && part.renameTo(target)) {
++                    return;
++                }
++                part.delete();
++                failure = new IOException("bad file " + name);
++            } catch (final IOException e) {
++                failure = e;
++            }
++        }
++        throw failure;
++    }
++
++    private void fetchFrom(final URL url, final File part, final long before) throws IOException {
++        final long have = part.length();
++        final HttpURLConnection connection = (HttpURLConnection) url.openConnection();
++        connection.setConnectTimeout(15_000);
++        connection.setReadTimeout(20_000);
++        connection.setRequestProperty("Accept-Encoding", "identity");
++        if (have > 0) {
++            connection.setRequestProperty("Range", "bytes=" + have + "-");
++        }
++        try {
++            final int code = connection.getResponseCode();
++            if (code == 416) {
++                return; // already complete; the hash decides
++            }
++            if (code != 200 && code != 206) {
++                throw new IOException("HTTP " + code);
++            }
++            long size = code == 206 ? have : 0;
++            int shown = -1;
++            final byte[] buffer = new byte[65536];
++            try (InputStream in = connection.getInputStream();
++                 FileOutputStream out = new FileOutputStream(part, code == 206)) {
++                int read;
++                while (!closed && (read = in.read(buffer)) >= 0) {
++                    out.write(buffer, 0, read);
++                    size += read;
++                    final int percent = (int) Math.min(99, (before + size) * 100 / TOTAL_BYTES);
++                    if (percent != shown) {
++                        shown = percent;
++                        say("처음 한 번만 준비 " + percent + "%",
++                                "한국어 알아듣는 파일을 받아요\n와이파이를 켜 두세요");
++                    }
++                }
++            }
++        } finally {
++            connection.disconnect();
++        }
++    }
++
++    private static String sha256(final File file) throws Exception {
++        final MessageDigest digest = MessageDigest.getInstance("SHA-256");
++        final byte[] buffer = new byte[65536];
++        try (InputStream in = new FileInputStream(file)) {
++            int read;
++            while ((read = in.read(buffer)) >= 0) {
++                digest.update(buffer, 0, read);
++            }
++        }
++        final StringBuilder hex = new StringBuilder();
++        for (final byte b : digest.digest()) {
++            hex.append(Character.forDigit((b >> 4) & 15, 16)).append(Character.forDigit(b & 15, 16));
++        }
++        return hex.toString();
++    }
++
++    private String listen() throws Exception {
++        // Loads while the user is speaking, so there is little left to wait for afterwards.
++        final FutureTask<OfflineRecognizer> loading = new FutureTask<>(this::load);
++        new Thread(loading, "rokid-voice-load").start();
++        final short[] audio = new short[RokidSpeech.FRAME * RokidSpeech.MAX_FRAMES];
++        final int count;
++        try {
++            count = record(audio);
++        } catch (final Exception e) {
++            new Thread(() -> release(loading)).start();
++            throw e;
++        }
++        if (closed) {
++            release(loading);
++            return null;
++        }
++        say("찾는 중", "");
++        final OfflineRecognizer recognizer = loading.get();
++        try {
++            final OfflineStream stream = recognizer.createStream();
++            try {
++                stream.acceptWaveform(RokidSpeech.prepare(audio, count), RokidSpeech.SAMPLE_RATE);
++                recognizer.decode(stream);
++                return recognizer.getResult(stream).getText();
++            } finally {
++                stream.release();
++            }
++        } finally {
++            recognizer.release(); // the video player needs the memory more
++        }
++    }
++
++    private static void release(final FutureTask<OfflineRecognizer> loading) {
++        try {
++            loading.get().release();
++        } catch (final Exception e) {
++            Log.w(TAG, "load", e);
++        }
++    }
++
++    private OfflineRecognizer load() {
++        final OfflineRecognizerConfig config = new OfflineRecognizerConfig();
++        final OfflineModelConfig model = config.getModelConfig();
++        model.getTransducer().setEncoder(new File(folder, ENCODER).getPath());
++        model.getTransducer().setDecoder(new File(folder, DECODER).getPath());
++        model.getTransducer().setJoiner(new File(folder, JOINER).getPath());
++        model.setTokens(new File(folder, TOKENS).getPath());
++        model.setModelType("transducer");
++        model.setNumThreads(2);
++        return new OfflineRecognizer(null, config);
++    }
++
++    private int record(final short[] audio) throws IOException {
++        IllegalStateException failure = null;
++        for (final int source : new int[]{MediaRecorder.AudioSource.MIC,
++                MediaRecorder.AudioSource.VOICE_RECOGNITION}) {
++            try {
++                return record(source, audio);
++            } catch (final IllegalArgumentException | IllegalStateException e) {
++                failure = new IllegalStateException("mic", e);
++            }
++        }
++        throw failure;
++    }
++
++    @SuppressLint("MissingPermission")
++    private int record(final int source, final short[] audio) throws IOException {
++        final int minimum = AudioRecord.getMinBufferSize(RokidSpeech.SAMPLE_RATE,
++                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
++        final AudioRecord recorder = new AudioRecord(source, RokidSpeech.SAMPLE_RATE,
++                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
++                Math.max(minimum, RokidSpeech.SAMPLE_RATE));
++        try {
++            if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
++                throw new IllegalStateException("mic");
++            }
++            recorder.startRecording();
++            finishNow = false;
++            listening = true;
++            say("말씀하세요", "영화 제목을 말해 주세요");
++            final long since = SystemClock.elapsedRealtime();
++            final RokidSpeech speech = new RokidSpeech();
++            boolean told = false;
++            int total = 0;
++            while (!closed && !finishNow && total + RokidSpeech.FRAME <= audio.length) {
++                int filled = 0;
++                while (filled < RokidSpeech.FRAME) {
++                    final int read = recorder.read(audio, total + filled,
++                            RokidSpeech.FRAME - filled);
++                    if (read <= 0) {
++                        throw new IllegalStateException("mic read " + read);
++                    }
++                    filled += read;
++                }
++                final boolean finished = speech.finished(RokidSpeech.level(audio, total, filled));
++                total += filled;
++                if (!told && speech.hasStarted()) {
++                    told = true;
++                    say("듣고 있어요", "말을 멈추면 바로 찾아요");
++                }
++                if (finished) {
++                    break;
++                }
++            }
++            Log.i(TAG, "recorded " + (SystemClock.elapsedRealtime() - since) + " ms");
++            return total;
++        } finally {
++            listening = false;
++            recorder.release();
++        }
++    }
++
++    private void say(@NonNull final String big, @NonNull final String small) {
++        activity.runOnUiThread(() -> {
++            title.setText(big);
++            detail.setText(small);
++        });
++    }
++
++    private TextView text(final int sp, final int style) {
++        final TextView view = new TextView(activity);
++        view.setTextColor(Color.WHITE);
++        view.setTextSize(sp);
++        view.setTypeface(Typeface.DEFAULT, style);
++        view.setGravity(Gravity.CENTER);
++        view.setPadding(24, 12, 24, 12);
++        return view;
++    }
++}
 diff --git a/app/src/main/java/org/schabi/newpipe/util/ExtractorHelper.java b/app/src/main/java/org/schabi/newpipe/util/ExtractorHelper.java
 index 066d5f5..78fb52b 100644
 --- a/app/src/main/java/org/schabi/newpipe/util/ExtractorHelper.java
@@ -534,7 +1159,7 @@ index 4221da3..da195d0 100644
                  break;
          }
 diff --git a/app/src/main/res/values-ko/strings.xml b/app/src/main/res/values-ko/strings.xml
-index 0d7b5ef..9fa85d1 100644
+index 0d7b5ef..1748b8b 100644
 --- a/app/src/main/res/values-ko/strings.xml
 +++ b/app/src/main/res/values-ko/strings.xml
 @@ -853,4 +853,77 @@
@@ -561,7 +1186,7 @@ index 0d7b5ef..9fa85d1 100644
 +    <string name="rokid_keyboard_display_space">띄움</string>
 +    <string name="rokid_keyboard_display_delete">지움</string>
 +    <string name="rokid_keyboard_display_clear">전체</string>
-+    <string name="rokid_keyboard_display_voice">음성</string>
++    <string name="rokid_keyboard_display_voice">말로</string>
 +    <string name="rokid_keyboard_display_go">검색</string>
 +    <string name="rokid_keyboard_selected_key">%s 선택됨</string>
 +    <string name="rokid_keyboard_letter_key">%s 키</string>
@@ -661,6 +1286,55 @@ index 0000000..39967fe
 +        assertEquals("없어", type("ㅇㅓㅂㅅㅇㅓ"));
 +        assertEquals("비싸", type("ㅂㅣㅆㅏ"));
 +        assertEquals("업", type("ㅇㅓㅂㅅ<"));
++    }
++}
+diff --git a/app/src/test/java/org/schabi/newpipe/rokid/RokidSpeechTest.java b/app/src/test/java/org/schabi/newpipe/rokid/RokidSpeechTest.java
+new file mode 100644
+index 0000000..90437d9
+--- /dev/null
++++ b/app/src/test/java/org/schabi/newpipe/rokid/RokidSpeechTest.java
+@@ -0,0 +1,43 @@
++package org.schabi.newpipe.rokid;
++
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++public class RokidSpeechTest {
++    private static int run(final RokidSpeech speech, final float level, final int frames) {
++        for (int i = 1; i <= frames; i++) {
++            if (speech.finished(level)) {
++                return i;
++            }
++        }
++        return -1;
++    }
++
++    @Test
++    public void stopsShortlyAfterTheSpeakerDoes() {
++        final RokidSpeech speech = new RokidSpeech();
++        assertEquals(-1, run(speech, 0.002f, 30));
++        assertFalse(speech.hasStarted());
++        assertEquals(-1, run(speech, 0.05f, 30));
++        assertTrue(speech.hasStarted());
++        assertEquals(22, run(speech, 0.002f, 40));
++    }
++
++    @Test
++    public void silenceEndsAtTheLimit() {
++        assertEquals(RokidSpeech.MAX_FRAMES, run(new RokidSpeech(), 0.001f, 1000));
++    }
++
++    @Test
++    public void cleansQueries() {
++        assertEquals("듄 예고편", RokidSpeech.toQuery("듄 예고편 보여 줘."));
++        assertEquals("영화", RokidSpeech.toQuery("영화를 찾아주세요."));
++        assertEquals("마을", RokidSpeech.toQuery("마을 보여줘"));
++        assertEquals("찾아줘", RokidSpeech.toQuery("찾아줘"));
++        assertEquals("그것만이 내 세상", RokidSpeech.toQuery("그것만이 내 세상."));
++        assertEquals("", RokidSpeech.toQuery(" . "));
 +    }
 +}
 diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml

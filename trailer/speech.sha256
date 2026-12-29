@@ -1,0 +1,5 @@
+0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087  src/app/libs/sherpa-onnx.aar
+2cc8c04ea080a657c18ebc59702e6b049cef08163eba5d68ac5bf707925cb0fb  speech/decoder-epoch-99-avg-1.int8.onnx
+8b196d723421a0513c98ec25da2c43420c029e817f5e4a90b29ff80291c0af2b  speech/encoder-epoch-99-avg-1.int8.onnx
+eb654db1ea2cc9d63474855f65958b6059084692a9f2eb4f3812aceb1e416a20  speech/joiner-epoch-99-avg-1.int8.onnx
+016bdf0965029263b7ad01b742366ee542ef0bef38261510e8176ff6f2e9e668  speech/tokens.txt

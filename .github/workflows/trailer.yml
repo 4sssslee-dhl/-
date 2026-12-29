@@ -13,6 +13,13 @@ jobs:
       - uses: actions/checkout@v4
         with: { repository: Anezium/RokidPipe, ref: 2664b6414df8d2efe6f98aa8579c6b14f5a7a1a9, path: src }
       - run: git -C src apply --index ../my/trailer/korean.patch
+      - name: 한국어 음성인식 부품 받기
+        run: |
+          B=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          mkdir -p src/app/libs speech
+          curl -sSfL -o src/app/libs/sherpa-onnx.aar $B/v2.0.4/sherpa-onnx-static-link-onnxruntime-2.0.4.aar
+          curl -sSfL $B/asr-models/sherpa-onnx-zipformer-korean-2024-06-24.tar.bz2 | tar xj -C speech --strip 1
+          sha256sum -c my/trailer/speech.sha256
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
@@ -24,5 +31,5 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir out && cp src/app/build/outputs/apk/debug/*.apk out/trailer.apk
-          tar -C src --exclude=.git --exclude=build --exclude=.gradle -czf out/trailer-source.tar.gz .
-          gh release upload apk out/trailer.apk out/trailer-source.tar.gz --clobber -R ${{ github.repository }}
+          tar -C src --exclude=.git --exclude=build --exclude=.gradle --exclude=app/libs -czf out/trailer-source.tar.gz .
+          gh release upload apk out/trailer.apk out/trailer-source.tar.gz speech/*.int8.onnx speech/tokens.txt --clobber -R ${{ github.repository }}
