@@ -46,6 +46,91 @@ index 3ca2595..71aecb4 100644
  
          NewPipe.init(
              getDownloader(),
+diff --git a/app/src/main/java/org/schabi/newpipe/fragments/detail/BaseDescriptionFragment.java b/app/src/main/java/org/schabi/newpipe/fragments/detail/BaseDescriptionFragment.java
+index bd174a1..66d3033 100644
+--- a/app/src/main/java/org/schabi/newpipe/fragments/detail/BaseDescriptionFragment.java
++++ b/app/src/main/java/org/schabi/newpipe/fragments/detail/BaseDescriptionFragment.java
+@@ -105,7 +105,7 @@ public abstract class BaseDescriptionFragment extends BaseFragment {
+ 
+     private void setupDescription() {
+         final Description description = getDescription();
+-        if (description == null || isEmpty(description.getContent())
++        if (description == null || isEmpty(description.content())
+                 || description == Description.EMPTY_DESCRIPTION) {
+             binding.detailDescriptionView.setVisibility(View.GONE);
+             binding.detailSelectDescriptionButton.setVisibility(View.GONE);
+diff --git a/app/src/main/java/org/schabi/newpipe/fragments/list/channel/ChannelAboutFragment.java b/app/src/main/java/org/schabi/newpipe/fragments/list/channel/ChannelAboutFragment.java
+index e3a3981..9193660 100644
+--- a/app/src/main/java/org/schabi/newpipe/fragments/list/channel/ChannelAboutFragment.java
++++ b/app/src/main/java/org/schabi/newpipe/fragments/list/channel/ChannelAboutFragment.java
+@@ -43,7 +43,7 @@ public class ChannelAboutFragment extends BaseDescriptionFragment {
+     @Nullable
+     @Override
+     protected Description getDescription() {
+-        return new Description(channelInfo.getDescription(), Description.PLAIN_TEXT);
++        return Description.of(channelInfo.getDescription(), Description.Type.PLAIN_TEXT);
+     }
+ 
+     @NonNull
+diff --git a/app/src/main/java/org/schabi/newpipe/fragments/list/playlist/PlaylistFragment.java b/app/src/main/java/org/schabi/newpipe/fragments/list/playlist/PlaylistFragment.java
+index 21fb3ef..d7028f7 100644
+--- a/app/src/main/java/org/schabi/newpipe/fragments/list/playlist/PlaylistFragment.java
++++ b/app/src/main/java/org/schabi/newpipe/fragments/list/playlist/PlaylistFragment.java
+@@ -336,7 +336,7 @@ public class PlaylistFragment extends BaseListInfoFragment<StreamInfoItem, Playl
+ 
+         final Description description = result.getDescription();
+         if (description != null && description != Description.EMPTY_DESCRIPTION
+-                && !isBlank(description.getContent())) {
++                && !isBlank(description.content())) {
+             final TextEllipsizer ellipsizer = new TextEllipsizer(
+                     headerBinding.playlistDescription, 5, getServiceById(result.getServiceId()));
+             ellipsizer.setStateChangeListener(isEllipsized ->
+diff --git a/app/src/main/java/org/schabi/newpipe/player/datasource/YoutubeHttpDataSource.java b/app/src/main/java/org/schabi/newpipe/player/datasource/YoutubeHttpDataSource.java
+index 25f92df..82f7bb1 100644
+--- a/app/src/main/java/org/schabi/newpipe/player/datasource/YoutubeHttpDataSource.java
++++ b/app/src/main/java/org/schabi/newpipe/player/datasource/YoutubeHttpDataSource.java
+@@ -12,14 +12,9 @@ import static com.google.android.exoplayer2.upstream.DefaultHttpDataSource.DEFAU
+ import static com.google.android.exoplayer2.upstream.HttpUtil.buildRangeRequestHeader;
+ import static com.google.android.exoplayer2.util.Assertions.checkNotNull;
+ import static com.google.android.exoplayer2.util.Util.castNonNull;
+-import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.getAndroidUserAgent;
+-import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.getIosUserAgent;
+ import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.getVisionOsUserAgent;
+-import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.isAndroidStreamingUrl;
+-import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.isIosStreamingUrl;
+ import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.isVisionOsStreamingUrl;
+ import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.isWebStreamingUrl;
+-import static org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper.isWebEmbeddedPlayerStreamingUrl;
+ import static java.lang.Math.min;
+ 
+ import android.net.Uri;
+@@ -661,8 +656,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
+             }
+         }
+ 
+-        if (isWebStreamingUrl(requestUrl)
+-                || isWebEmbeddedPlayerStreamingUrl(requestUrl)) {
++        if (isWebStreamingUrl(requestUrl)) {
+             httpURLConnection.setRequestProperty(HttpHeaders.ORIGIN, YOUTUBE_BASE_URL);
+             httpURLConnection.setRequestProperty(HttpHeaders.REFERER, YOUTUBE_BASE_URL);
+             httpURLConnection.setRequestProperty(HttpHeaders.SEC_FETCH_DEST, "empty");
+@@ -672,15 +666,7 @@ public final class YoutubeHttpDataSource extends BaseDataSource implements HttpD
+ 
+         httpURLConnection.setRequestProperty(HttpHeaders.TE, "trailers");
+ 
+-        if (isAndroidStreamingUrl(requestUrl)) {
+-            // Improvement which may be done: find the content country used to request YouTube
+-            // contents to add it in the user agent instead of using the default
+-            httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT,
+-                    getAndroidUserAgent(null));
+-        } else if (isIosStreamingUrl(requestUrl)) {
+-            httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT,
+-                    getIosUserAgent(null));
+-        } else if (isVisionOsStreamingUrl(requestUrl)) {
++        if (isVisionOsStreamingUrl(requestUrl)) {
+             httpURLConnection.setRequestProperty(HttpHeaders.USER_AGENT,
+                     getVisionOsUserAgent(null));
+         } else {
 diff --git a/app/src/main/java/org/schabi/newpipe/rokid/RokidHangul.java b/app/src/main/java/org/schabi/newpipe/rokid/RokidHangul.java
 new file mode 100644
 index 0000000..57f93e5
@@ -390,6 +475,19 @@ index 36f60b3..b3525f9 100644
          @NonNull
          public String getKioskId() {
              return kioskId;
+diff --git a/app/src/main/java/org/schabi/newpipe/util/ExtractorHelper.java b/app/src/main/java/org/schabi/newpipe/util/ExtractorHelper.java
+index 066d5f5..78fb52b 100644
+--- a/app/src/main/java/org/schabi/newpipe/util/ExtractorHelper.java
++++ b/app/src/main/java/org/schabi/newpipe/util/ExtractorHelper.java
+@@ -315,7 +315,7 @@ public final class ExtractorHelper {
+                             .append(Localization.DOT_SEPARATOR);
+                 }
+ 
+-                String content = metaInfo.getContent().getContent().trim();
++                String content = metaInfo.getContent().content().trim();
+                 if (content.endsWith(".")) {
+                     content = content.substring(0, content.length() - 1); // remove . at end
+                 }
 diff --git a/app/src/main/java/org/schabi/newpipe/util/potoken/PoTokenProviderImpl.kt b/app/src/main/java/org/schabi/newpipe/util/potoken/PoTokenProviderImpl.kt
 index 53ae04a..d8be7b4 100644
 --- a/app/src/main/java/org/schabi/newpipe/util/potoken/PoTokenProviderImpl.kt
@@ -405,6 +503,36 @@ index 53ae04a..d8be7b4 100644
 -
 -    override fun getIosClientPoToken(videoId: String): PoTokenResult? = null
  }
+diff --git a/app/src/main/java/org/schabi/newpipe/util/text/TextLinkifier.java b/app/src/main/java/org/schabi/newpipe/util/text/TextLinkifier.java
+index 4221da3..da195d0 100644
+--- a/app/src/main/java/org/schabi/newpipe/util/text/TextLinkifier.java
++++ b/app/src/main/java/org/schabi/newpipe/util/text/TextLinkifier.java
+@@ -67,17 +67,18 @@ public final class TextLinkifier {
+                                        @Nullable final String relatedStreamUrl,
+                                        @NonNull final CompositeDisposable disposables,
+                                        @Nullable final Consumer<TextView> onCompletion) {
+-        switch (description.getType()) {
+-            case Description.HTML:
+-                TextLinkifier.fromHtml(textView, description.getContent(), htmlCompatFlag,
++        switch (description.type()) {
++            case Description.Type.HTML:
++                TextLinkifier.fromHtml(textView, description.content(), htmlCompatFlag,
+                         relatedInfoService, relatedStreamUrl, disposables, onCompletion);
+                 break;
+-            case Description.MARKDOWN:
+-                TextLinkifier.fromMarkdown(textView, description.getContent(),
++            case Description.Type.MARKDOWN:
++                TextLinkifier.fromMarkdown(textView, description.content(),
+                         relatedInfoService, relatedStreamUrl, disposables, onCompletion);
+                 break;
+-            case Description.PLAIN_TEXT: default:
+-                TextLinkifier.fromPlainText(textView, description.getContent(),
++            case Description.Type.PLAIN_TEXT:
++            default:
++                TextLinkifier.fromPlainText(textView, description.content(),
+                         relatedInfoService, relatedStreamUrl, disposables, onCompletion);
+                 break;
+         }
 diff --git a/app/src/main/res/values-ko/strings.xml b/app/src/main/res/values-ko/strings.xml
 index 0d7b5ef..9fa85d1 100644
 --- a/app/src/main/res/values-ko/strings.xml
