@@ -15,6 +15,10 @@ public class CatalogTest {
     @Test public void closed() { assertFalse(Catalog.open("http://pod.ssenhosting.com/rss/a")); assertFalse(Catalog.open("https://www.podbbang.com/a.xml")); assertTrue(Catalog.open("https://minicast.imbc.com/PodCast/pod.aspx?code=1")); }
     @Test public void words() { assertEquals("뉴스공장", Speech.toQuery("뉴스공장 들려줘.")); }
 
+    @Test public void stations() {
+        String j = "[{'name':'AFN','url_resolved':'http://a/1','lastcheckok':1},{'name':'EBS TV-1','url_resolved':'http://a/2','lastcheckok':1},{'name':'KBS','url_resolved':'https://a/3.m3u8?Policy=x','lastcheckok':1},{'name':'CBS 음악 FM','url_resolved':'https://a/4.m3u8','lastcheckok':1,'hls':1}]".replace('\'', '"');
+        List<Item> l = Catalog.stations(j); assertEquals(2, l.size()); assertEquals("CBS 음악 FM", l.get(0).title); assertTrue(l.get(0).hls); assertEquals("AFN", l.get(1).title);
+    }
     /** 앱이 쓰는 공개 목록이 실제로 살아 있는지. LIVE=1일 때만. */
     @Test public void live() throws Exception {
         if (System.getenv("LIVE") == null) return;

@@ -4,6 +4,7 @@ import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.text.*;
 import java.util.*;
+import java.util.regex.Pattern;
 import javax.xml.parsers.SAXParserFactory;
 import org.xml.sax.*;
 import org.xml.sax.helpers.DefaultHandler;
@@ -25,11 +26,18 @@ public final class Catalog {
         for (Object o : Json.list(Json.parse(json))) {
             Map<String, Object> m = Json.map(o); String url = Json.str(m.get("url_resolved")), name = Item.clean(Json.str(m.get("name"))), codec = Json.str(m.get("codec")).toUpperCase(Locale.ROOT);
             if (url.isEmpty()) url = Json.str(m.get("url"));
-            if (!url.startsWith("http") || name.isEmpty() || Json.num(m.get("lastcheckok"), 0) != 1 || codec.contains("H.26") || !seen.add(key(name)) || !seen.add(url)) continue;
+            if (!url.startsWith("http") || name.isEmpty() || Json.num(m.get("lastcheckok"), 0) != 1 || codec.contains("H.26") || JUNK.matcher(name).find() || SIGNED.matcher(url).find() || !seen.add(key(name)) || !seen.add(url)) continue;
+            for (String[] n : NAMES) if (name.equals(n[0])) name = n[1];
             out.add(new Item(Item.Kind.RADIO, name, "라디오", url, Json.num(m.get("hls"), 0) == 1 || url.contains(".m3u8")));
         }
-        return out;
+        out.sort(Comparator.comparingInt(i -> rank(i.title))); return out;
     }
+    private static final Pattern JUNK = Pattern.compile("\\bTV\\b|Television|파워라디오 \\[|tune in|^gukak$", Pattern.CASE_INSENSITIVE);
+    /** 방송사가 잠깐만 열어 주는 주소. 곧 끊기고 방송사가 정한 길도 아니라서 뺀다. */
+    private static final Pattern SIGNED = Pattern.compile("[?&](token|Policy|Signature|Expires|hdnts)=", Pattern.CASE_INSENSITIVE);
+    private static final String[][] NAMES = {{"Gugak FM", "국악방송"}, {"CPBC", "가톨릭평화방송"}, {"BBS FM", "BBS 불교방송"}, {"Arirang Radio", "아리랑 라디오"}, {"MBC Munhwa Bangsong FM 4U", "MBC FM4U"}};
+    private static final String[] FIRST = {"CBS 음악", "CBS 표준", "YTN", "MBC FM4U", "TBS FM", "EBS FM", "CBS JOY", "국악", "BBS", "경인방송", "OBS", "TBN", "국방", "가톨릭", "FEBC", "MBC", "아리랑", "TBS"};
+    static int rank(String name) { for (int i = 0; i < FIRST.length; i++) if (name.contains(FIRST[i])) return i; return name.matches(".*[가-힣].*") ? 50 : 60; }
     /** 한국 인기 순위 */
     public static List<Item> chart() throws IOException {
         StringBuilder ids = new StringBuilder(); List<String> order = new ArrayList<>();
