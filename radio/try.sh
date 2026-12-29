@@ -17,5 +17,9 @@ k 66 3; shot 10-pause; sound paused; k 66 3
 k 3 8; sound background
 adb shell am start -W -n kr.studiodhl.radio/.MainActivity; sleep 3; k 4 2; k 4 2; k 4 2; shot 11-back
 for i in 1 2 3 4 5 6 7 8; do k 21 0.6; done; shot 12-wrap
+# 말로 찾기: 부품을 받아서 녹음하고 알아듣기까지 (가상 기기라 소리는 조용함)
+adb shell am force-stop kr.studiodhl.radio; adb shell pm clear kr.studiodhl.radio; adb shell pm grant kr.studiodhl.radio android.permission.RECORD_AUDIO
+adb shell am start -W -n kr.studiodhl.radio/.MainActivity; sleep 4; k 66 90; shot 13-voice
+echo "== voice"; adb logcat -d -s VoiceSearch RokidVoiceSearch sherpa-onnx | cut -c1-200 | uniq -f 6 | head -40; adb shell run-as kr.studiodhl.radio ls -l files/speech-ko
 echo "== crashes"; adb logcat -d | grep -E "FATAL|AndroidRuntime|W Radio|E Radio" | head -40
 adb logcat -d -s Radio | head -40

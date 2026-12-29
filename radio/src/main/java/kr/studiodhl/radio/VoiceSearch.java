@@ -318,7 +318,9 @@ public final class VoiceSearch {
             final OfflineStream stream = recognizer.createStream();
             try {
                 stream.acceptWaveform(Speech.prepare(audio, count), Speech.SAMPLE_RATE);
+                final long since = SystemClock.elapsedRealtime();
                 recognizer.decode(stream);
+                Log.i(TAG, "decoded in " + (SystemClock.elapsedRealtime() - since) + " ms");
                 return recognizer.getResult(stream).getText();
             } finally {
                 stream.release();
@@ -410,6 +412,7 @@ public final class VoiceSearch {
 
     private void say(@NonNull final String big, @NonNull final String small) {
         activity.runOnUiThread(() -> {
+            Log.i(TAG, "screen: " + big.replaceAll("[0-9]%", "0%"));
             title.setText(big);
             detail.setText(small);
         });

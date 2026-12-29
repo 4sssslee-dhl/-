@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
             List<Item> r = null; String note = null;
             try { r = g.load.get(); if (r.isEmpty()) note = "찾은 방송이 없어요\n두 번 탭하면 돌아가요"; } catch (IOException | RuntimeException e) { Log.w("Radio", "load", e); note = "가져오지 못했어요\n와이파이를 확인하고 탭하세요"; }
             List<Item> rows = r; String n = note;
-            runOnUiThread(() -> { g.note = n; if (rows != null) { g.rows = rows; g.at = 0; if (RADIO.equals(g.head)) stations = rows; } view.invalidate(); });
+            runOnUiThread(() -> { Log.i("Radio", g.head + ": " + (n != null ? n : rows.size() + "개, 첫 줄 " + rows.get(0).title)); g.note = n; if (rows != null) { g.rows = rows; g.at = 0; if (RADIO.equals(g.head)) stations = rows; } view.invalidate(); });
         }).start();
     }
     private void select() {
