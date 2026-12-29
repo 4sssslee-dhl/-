@@ -1,6 +1,6 @@
 name: APK 만들기
 on:
-  push: { paths-ignore: ['trailer/**', '.github/workflows/trailer.yml'] }
+  push: { paths-ignore: ['trailer/**', 'radio/**', '.github/workflows/trailer.yml', '.github/workflows/radio.yml'] }
   workflow_dispatch:
 permissions: { contents: write }
 jobs:

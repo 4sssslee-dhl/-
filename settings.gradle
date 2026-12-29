@@ -4,3 +4,5 @@ rootProject.name = 'yemae'
 include ':app', ':nav-phone', ':nav-glass'
 include ':todo-phone', ':todo-glass'
 include ':rate'
+// 음성인식 부품을 받은 곳에서만 (radio.yml)
+if (file('radio/libs/sherpa-onnx.aar').exists()) include ':radio'
