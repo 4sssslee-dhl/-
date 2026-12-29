@@ -390,6 +390,21 @@ index 36f60b3..b3525f9 100644
          @NonNull
          public String getKioskId() {
              return kioskId;
+diff --git a/app/src/main/java/org/schabi/newpipe/util/potoken/PoTokenProviderImpl.kt b/app/src/main/java/org/schabi/newpipe/util/potoken/PoTokenProviderImpl.kt
+index 53ae04a..d8be7b4 100644
+--- a/app/src/main/java/org/schabi/newpipe/util/potoken/PoTokenProviderImpl.kt
++++ b/app/src/main/java/org/schabi/newpipe/util/potoken/PoTokenProviderImpl.kt
+@@ -123,10 +123,4 @@ object PoTokenProviderImpl : PoTokenProvider {
+ 
+         return PoTokenResult(visitorData, playerPot, streamingPot)
+     }
+-
+-    override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? = null
+-
+-    override fun getAndroidClientPoToken(videoId: String): PoTokenResult? = null
+-
+-    override fun getIosClientPoToken(videoId: String): PoTokenResult? = null
+ }
 diff --git a/app/src/main/res/values-ko/strings.xml b/app/src/main/res/values-ko/strings.xml
 index 0d7b5ef..9fa85d1 100644
 --- a/app/src/main/res/values-ko/strings.xml
