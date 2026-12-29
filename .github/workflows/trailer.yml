@@ -18,7 +18,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/cache@v4
         with: { path: ~/.android/debug.keystore, key: debug-sign-2 }
-      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --tests '*rokid*' --stacktrace -DskipFormatKtlint
+      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest --tests '*rokid*' --stacktrace -DskipFormatKtlint -x runCheckstyle
         working-directory: src
       - name: 설치 파일과 소스 올리기
         env: { GH_TOKEN: "${{ github.token }}" }

@@ -533,3 +533,16 @@ index db160ec..7dcc8ba 100644
  viewpager2 = "1.1.0"
  webkit = "1.15.0" # New versions require minSdk 24
  work = "2.11.2"
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 6bd8a98..90f1bed 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -3,7 +3,7 @@
+  * SPDX-License-Identifier: GPL-3.0-or-later
+  */
+ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+-rootProject.name = "RokidPipe"
++rootProject.name = "NewPipe" // resource imports depend on this name
+ 
+ pluginManagement {
+     repositories {
